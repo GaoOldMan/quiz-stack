@@ -1,0 +1,21 @@
+{
+  "name": "quizstack",
+  "version": "2.3.0",
+  "private": true,
+  "description": "题栈：题库管理与 AI 出题应用。题目增删改查、题库分类、导入导出、练习与自动批改，支持云端 API 与本地 Ollama；移动端优先，可安装为 PWA",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "reset": "node -e \"require('fs').rmSync('data/db.json',{force:true});console.log('已清除 data/db.json，下次启动将用 seed.json 重建')\"",
+    "build:exe": "node build/pack.mjs && node build/brand.mjs",
+    "icons": "node scripts/restore-icons.mjs"
+  },
+  "devDependencies": {
+    "postject": "^1.0.0-alpha.6",
+    "resedit": "^3.1.1"
+  }
+}

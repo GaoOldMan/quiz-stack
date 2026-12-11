@@ -1,0 +1,8 @@
+{
+  "//": "托管模型（免 Key）的接入参数，由开通云服务时下发。复制成 data/cloud.json 并填入自己的值。",
+  "//note": "这些值本来就是前端可见的公开配置，不含任何密钥；但换成自己的，避免用别人的额度。",
+  "resourceId": "wbcs_xxxxxxxxxxxxxxxx",
+  "endpoint": "https://your-app.app.workbuddy.host",
+  "publishableKey": "wbpk_xxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "model": "deepseek-v4.1-flash"
+}

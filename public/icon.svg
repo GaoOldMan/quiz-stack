@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="题栈">
+  <rect width="512" height="512" rx="112" fill="#1f6b4f"/>
+  <rect x="34" y="34" width="444" height="444" rx="86" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+  <text x="256" y="322" text-anchor="middle" font-size="228" font-family="Georgia, 'Songti SC', serif" fill="#fffefb">题</text>
+  <rect x="152" y="372" width="208" height="12" rx="6" fill="#fffefb" fill-opacity="0.55"/>
+</svg>

@@ -1,0 +1,28 @@
+node_modules/
+.env
+.DS_Store
+*.log
+
+# 构建产物
+dist/
+build/*.blob
+build/sea-config.json
+build/manifest.gen.json
+build/icon-*.png
+
+# 运行期数据与本地接入参数（data/seed.json 才是要提交的示例数据）
+data/db.json
+data/cloud.json
+
+# 生成的图标（源在 assets/*.b64，用 npm run icons 还原）
+build/app.ico
+
+# WorkBuddy 应用标记
+.wbapp_*.genie
+
+# 工作区内部记录（含环境标识，不对外）
+.workbuddy/
+
+# 由 assets/*.b64 还原的图片，不入库以免二进制损坏
+public/icon-192.png
+public/icon-512.png
