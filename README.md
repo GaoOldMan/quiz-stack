@@ -295,8 +295,6 @@ cp data/cloud.example.json data/cloud.json   # 填入自己的 endpoint / publis
 
 ### 本地部署（免费、无需 Key、数据不出本机）
 
-### 本地部署（免费、无需 Key、数据不出本机）
-
 三种运行时都行，应用只认 **OpenAI 兼容接口**，所以换哪个都不用改代码。
 
 | 运行时 | 适合 | 接口地址 | 装完要做什么 |
