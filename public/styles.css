@@ -2846,3 +2846,57 @@ input, textarea, select {
     display: block;
   }
 }
+
+/* ---------------------------- 恢复横幅（未完成练习） ---------------------------- */
+
+.resume-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+.resume-card b {
+  font-size: 14px;
+}
+
+.resume-card .tiny {
+  margin-top: 3px;
+}
+
+.resume-card__actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 620px) {
+  .resume-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .resume-card__actions {
+    justify-content: flex-end;
+  }
+}
+
+/* ---------------------------- 错题本统计 ---------------------------- */
+
+.wrongbook-stats {
+  display: flex;
+  gap: 12px;
+}
+
+.wrongbook-stats .stat-card {
+  flex: 1;
+}
+
+/* ---------------------------- 口令门 ---------------------------- */
+
+body.is-gate .appbar,
+body.is-gate .tabbar,
+body.is-gate .topnav {
+  display: none;
+}

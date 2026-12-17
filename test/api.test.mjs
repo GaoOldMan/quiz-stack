@@ -149,6 +149,99 @@ D. FIN
   const delBank = await req('DELETE', `/api/banks/${bankId}`);
   ok('删除题库并级联', delBank.status === 200 && delBank.data.removedQuestions >= 0, JSON.stringify(delBank.data));
 
+  console.log('\n[7] 错题本');
+  // 先清掉上次崩溃可能留下的测试题库
+  const allBanks = await req('GET', '/api/banks');
+  for (const bk of allBanks.data.banks || []) {
+    if (bk.name === '错题本测试' || bk.name === '回归测试题库') {
+      await req('DELETE', `/api/banks/${bk.id}`);
+    }
+  }
+  const wb0 = await req('GET', '/api/wrongbook');
+  ok('错题本接口可读', wb0.status === 200 && typeof wb0.data.total === 'number');
+
+  // 建一个含判断题的临时题库做一次「全错」练习
+  const wbBank = await req('POST', '/api/banks', { name: '错题本测试', subject: '测试' });
+  const wbBankId = wbBank.data?.bank?.id;
+  const wq = await req('POST', `/api/banks/${wbBankId}/questions`, {
+    type: 'truefalse',
+    stem: '测试用判断题：2 + 2 = 5。',
+    answer: false,
+    explanation: '2 + 2 应该等于 4。',
+    knowledgePoint: '测试知识点',
+  });
+  ok('创建判断题', wq.status === 201 || wq.status === 200, JSON.stringify(wq.data).slice(0, 100));
+  const wbSession = await req('POST', '/api/practice/start', { mode: 'bank', bankId: wbBankId, count: 1, shuffle: false });
+  const wbQ = wbSession.data?.questions?.[0];
+  // 故意答错：正确答案是 false，这里答 true
+  const wbSubmit = await req('POST', `/api/practice/${wbSession.data.sessionId}/submit`, {
+    answers: { [wbQ.id]: true },
+    timeSpent: 5,
+  });
+  ok('故意答错提交成功', wbSubmit.status === 200 && wbSubmit.data.score === 0, JSON.stringify(wbSubmit.data).slice(0, 80));
+  const wb1 = await req('GET', '/api/wrongbook');
+  ok('错题归集 +1', wb1.status === 200 && wb1.data.items.some((i) => i.questionId === wbQ.id), JSON.stringify(wb1.data).slice(0, 140));
+  ok('薄弱知识点统计', (wb1.data.byKnowledge || []).some((k) => k.name === '测试知识点'));
+
+  const wbPractice = await req('POST', '/api/practice/start', { mode: 'wrongbook', count: 10 });
+  ok('只练错题', wbPractice.status === 200 && wbPractice.data.questions.some((q) => q.id === wbQ.id), JSON.stringify(wbPractice.data).slice(0, 100));
+  // 重练答对 → 移出错题本
+  const wbQ2 = wbPractice.data.questions.find((q) => q.id === wbQ.id);
+  const wbSubmit2 = await req('POST', `/api/practice/${wbPractice.data.sessionId}/submit`, {
+    answers: { [wbQ2.id]: wbQ2.type === 'truefalse' ? false : 0 },
+    timeSpent: 5,
+  });
+  ok('重练答对提交', wbSubmit2.status === 200);
+  const wb2 = await req('GET', '/api/wrongbook');
+  ok('答对后移出错题本', wb2.status === 200 && !wb2.data.items.some((i) => i.questionId === wbQ.id));
+
+  const delWbBank = await req('DELETE', `/api/banks/${wbBankId}`);
+  ok('清理错题本测试题库', delWbBank.status === 200);
+
+  console.log('\n[8] 访问口令');
+  const st0 = await req('GET', '/api/auth/status');
+  ok('未设口令 status', st0.status === 200 && st0.data.required === false && st0.data.ok === true);
+
+  // next 为空 = 清除，对未设口令的状态是个无操作，只验证「本机可调用」
+  const probe = await req('POST', '/api/config/passcode', { next: '' });
+  ok('未设口令时本机可操作', probe.status === 200 && probe.data.required === false, JSON.stringify(probe.data));
+
+  const set1 = await req('POST', '/api/config/passcode', { next: '1234' });
+  ok('本机设口令成功', set1.status === 200 && set1.data.required === true, JSON.stringify(set1.data));
+
+  const blocked = await req('GET', '/api/banks');
+  ok('设口令后接口 401', blocked.status === 401 && blocked.data.error?.code === 'AUTH_REQUIRED', JSON.stringify(blocked.data).slice(0, 80));
+
+  const badLogin = await req('POST', '/api/auth/login', { passcode: '0000' });
+  ok('错口令 401', badLogin.status === 401);
+
+  const loginRes = await fetch(BASE + '/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ passcode: '1234' }),
+  });
+  const setCookie = loginRes.headers.get('set-cookie') || '';
+  ok('对口令登录种 cookie', loginRes.status === 200 && /qs_access=/.test(setCookie), setCookie.slice(0, 40));
+  const token = /qs_access=([^;]+)/.exec(setCookie)?.[1] || '';
+
+  const withCookie = await fetch(BASE + '/api/banks', { headers: { Cookie: `qs_access=${token}` } });
+  ok('带 cookie 可访问', withCookie.status === 200);
+
+  const changeRes = await fetch(BASE + '/api/config/passcode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: `qs_access=${token}` },
+    body: JSON.stringify({ current: '1234', next: '' }),
+  });
+  const change = { status: changeRes.status, data: await changeRes.json().catch(() => null) };
+  ok(
+    '验证旧口令后可清除',
+    change.status === 200 && change.data && change.data.required === false,
+    `status=${change.status} body=${JSON.stringify(change.data).slice(0, 100)}`,
+  );
+
+  const stEnd = await req('GET', '/api/auth/status');
+  ok('清除后回到开放状态', stEnd.data.required === false && stEnd.data.ok === true);
+
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
   process.exit(fail ? 1 : 0);
 };

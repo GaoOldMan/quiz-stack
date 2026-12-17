@@ -26,3 +26,7 @@ build/app.ico
 # 由 assets/*.b64 还原的图片，不入库以免二进制损坏
 public/icon-192.png
 public/icon-512.png
+
+# 运行期备份与会话
+data/backups/
+data/sessions.json

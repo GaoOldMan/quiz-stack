@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 启动服务
+        run: |
+          node server.js &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4173/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+      - name: 接口回归（27+ 项）
+        run: node test/api.test.mjs

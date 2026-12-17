@@ -279,9 +279,100 @@ function setScreen(screen) {
 
 /* ------------------------------ 启动 / 刷新 ------------------------------ */
 
+/* ------------------------- 访问口令门 ------------------------- */
+
+function paintGate() {
+  document.body.classList.add('is-gate');
+  setScreen('gate');
+  $('app').innerHTML = `
+  <div class="page" style="max-width:420px;margin:14vh auto 0">
+    <div class="card" style="padding:28px 24px;text-align:center">
+      <h1 style="font-size:20px;margin:0 0 6px">需要访问口令</h1>
+      <p class="tiny" style="margin-bottom:16px">这个站点开了口令保护，输入口令后才能使用。</p>
+      <div class="field">
+        <input class="input" id="gatePasscode" type="password" placeholder="访问口令" autocomplete="current-password">
+      </div>
+      <p class="field__error" id="gateErr" hidden></p>
+      <button class="btn btn--primary btn--block" type="button" id="gateGo">进入</button>
+    </div>
+  </div>`;
+  const go = async () => {
+    const input = $('gatePasscode');
+    const err = $('gateErr');
+    err.hidden = true;
+    try {
+      await api('/api/auth/login', { method: 'POST', body: { passcode: input.value } });
+      location.reload();
+    } catch (e) {
+      err.textContent = errorText(e);
+      err.hidden = false;
+      input.focus();
+      input.select();
+    }
+  };
+  $('gateGo').addEventListener('click', go);
+  $('gatePasscode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') go();
+  });
+  $('gatePasscode').focus();
+}
+
+/* ------------------------- 答题进度暂存 ------------------------- */
+
+const PROGRESS_KEY = 'qs_progress';
+
+function saveProgress() {
+  const p = S.practice;
+  if (!p || S.result) return;
+  try {
+    localStorage.setItem(
+      PROGRESS_KEY,
+      JSON.stringify({
+        sessionId: p.sessionId,
+        title: p.title,
+        source: p.source,
+        notice: p.notice,
+        meta: p.meta,
+        questions: p.questions,
+        answers: p.answers,
+        elapsed: S.elapsed || 0,
+        savedAt: Date.now(),
+      }),
+    );
+  } catch {
+    /* 存储满了就算了，不影响答题 */
+  }
+}
+
+function loadProgress() {
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved?.sessionId || !Array.isArray(saved.questions) || !saved.questions.length) return null;
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+function clearProgress() {
+  try {
+    localStorage.removeItem(PROGRESS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function boot() {
   bindGlobal();
   try {
+    // 口令门：需要口令且还没通过时，不加载应用
+    const auth = await api('/api/auth/status');
+    if (auth.required && !auth.ok) {
+      paintGate();
+      return;
+    }
     await initHosted();
     const d = await api('/api/bootstrap');
     Object.assign(S.data, d);
@@ -336,6 +427,8 @@ function renderPractice() {
   const o = S.data.overview || {};
   const banks = S.data.banks || [];
   const p = activeProvider();
+  const wb = S.data.wrongbook || { total: 0, byKnowledge: [] };
+  const resumeData = loadProgress();
 
   const attemptRows = (S.data.attempts || []).map((a) => `
     <div class="attempt-row">
@@ -362,10 +455,26 @@ function renderPractice() {
       <div class="stat-card"><b>${o.avgPercent == null ? '—' : `${o.avgPercent}%`}</b><span>平均分</span></div>
     </div>
 
+    ${
+      resumeData
+        ? `<div class="card resume-card">
+      <div>
+        <b>有未完成的练习</b>
+        <p class="tiny">${esc(resumeData.title)} · 已答 ${Object.keys(resumeData.answers || {}).length}/${resumeData.questions.length} 题</p>
+      </div>
+      <div class="resume-card__actions">
+        <button class="btn btn--soft btn--sm" type="button" data-action="discard-progress">放弃</button>
+        <button class="btn btn--primary btn--sm" type="button" data-action="resume-progress">继续作答</button>
+      </div>
+    </div>`
+        : ''
+    }
+
     <div class="card practice-card section">
       <div class="segmented practice-tabs" role="tablist">
         <button type="button" data-action="practice-tab" data-tab="bank" class="${S.practiceTab === 'bank' ? 'is-active' : ''}">从题库练习</button>
         <button type="button" data-action="practice-tab" data-tab="ai" class="${S.practiceTab === 'ai' ? 'is-active' : ''}">AI 出题练习</button>
+        <button type="button" data-action="practice-tab" data-tab="wrong" class="${S.practiceTab === 'wrong' ? 'is-active' : ''}">错题本${wb.total ? ` ${wb.total}` : ''}</button>
       </div>
       <div id="practicePane">${practicePane(banks, p)}</div>
     </div>
@@ -382,6 +491,9 @@ function renderPractice() {
 
 function practicePane(banks, provider) {
   if (S.practiceTab === 'ai') return aiPane(provider);
+  if (S.practiceTab === 'wrong') return wrongPane();
+  void banks;
+  void provider;
 
   if (!banks.length) {
     return `<div class="empty">
@@ -424,6 +536,38 @@ function practicePane(banks, provider) {
       </div>
     </div>
     <button class="btn btn--primary btn--lg btn--block" type="button" data-action="start-bank">开始练习</button>
+  </div>`;
+}
+
+function wrongPane() {
+  const wb = S.data.wrongbook || { total: 0, byKnowledge: [] };
+
+  if (!wb.total) {
+    return `<div class="empty">
+      <h3>错题本是空的</h3>
+      <p>做完练习后，答错和漏选的题会自动收进来，方便你针对性重练。</p>
+    </div>`;
+  }
+
+  const knowledge = (wb.byKnowledge || [])
+    .slice(0, 8)
+    .map((k) => `<span class="tag">${esc(k.name)} · 错 ${k.count}</span>`)
+    .join('');
+
+  return `<div class="practice-pane">
+    <div class="wrongbook-stats">
+      <div class="stat-card"><b>${wb.total}</b><span>道错题</span></div>
+      <div class="stat-card"><b>${(wb.byKnowledge || []).length}</b><span>个薄弱知识点</span></div>
+    </div>
+    ${knowledge ? `<div class="chips" style="margin-top:10px">${knowledge}</div>` : ''}
+    <p class="tiny" style="margin-top:12px">重练时答对的题会自动移出错题本；再错就继续留着，错得多的题排前面。</p>
+    <div class="inline-fields">
+      <div class="field">
+        <label class="field__label" for="wrongCount">抽题数量</label>
+        <input class="input" id="wrongCount" type="number" min="1" max="50" value="${Math.min(wb.total, 10)}" inputmode="numeric">
+      </div>
+    </div>
+    <button class="btn btn--primary btn--lg btn--block" type="button" data-action="start-wrong">开始错题重练</button>
   </div>`;
 }
 
@@ -1705,6 +1849,30 @@ function renderSettings() {
 
     <section class="section">
       <div class="section__head">
+        <h2 class="section__title">访问口令</h2>
+        <span class="tiny" id="passState">检查中…</span>
+      </div>
+      <p class="section__sub">给应用加一道门禁：设了口令后，打开站点要先输入口令才能用。适合发布到公网后防止陌生人改动数据和消耗模型额度。</p>
+      <div class="inline-fields">
+        <div class="field" id="passCurrentField" hidden>
+          <label class="field__label" for="passCurrent">当前口令</label>
+          <input class="input" id="passCurrent" type="password" autocomplete="current-password">
+        </div>
+        <div class="field">
+          <label class="field__label" for="passNext">新口令 <span class="tiny">（留空并保存 = 清除口令）</span></label>
+          <input class="input" id="passNext" type="text" placeholder="至少 4 个字符">
+        </div>
+      </div>
+      <p class="field__error" id="passErr" hidden></p>
+      <div class="chips" style="margin-top:8px">
+        <button class="btn btn--soft btn--sm" type="button" data-action="save-passcode">保存</button>
+        <button class="btn btn--ghost btn--sm" type="button" data-action="clear-passcode">清除口令</button>
+      </div>
+      <p class="tiny" style="margin-top:8px">首次设置只能在本机版（localhost）进行；网页版上修改需要先输入当前口令。</p>
+    </section>
+
+    <section class="section">
+      <div class="section__head">
         <h2 class="section__title">手机访问</h2>
         <p class="section__sub">手机与这台电脑连同一个 WiFi，扫码即可打开；加到主屏幕后就像独立 App。</p>
       </div>
@@ -1731,6 +1899,18 @@ function renderSettings() {
   </div>`;
 
   mountLanCard();
+
+  api('/api/auth/status')
+    .then((st) => {
+      const stateEl = $('passState');
+      if (stateEl) stateEl.textContent = st.required ? '已开启口令保护' : '未开启（任何人可访问）';
+      const cur = $('passCurrentField');
+      if (cur) cur.hidden = !st.required;
+    })
+    .catch(() => {
+      const stateEl = $('passState');
+      if (stateEl) stateEl.textContent = '状态未知';
+    });
 }
 
 /** 手机同网段访问：二维码 + 地址，让手机不用手输 IP */
@@ -1891,6 +2071,59 @@ function isAnswered(q) {
   return typeof v === 'string' && v.trim().length > 0;
 }
 
+async function startWrongPractice(count) {
+  const btn = document.querySelector('[data-action="start-wrong"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '抽题中…';
+  }
+  try {
+    const res = await api('/api/practice/start', {
+      method: 'POST',
+      body: { mode: 'wrongbook', count },
+    });
+    enterExam(res);
+  } catch (err) {
+    toast(errorText(err), 'error', 4200);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '开始错题重练';
+    }
+  }
+}
+
+async function savePasscode() {
+  const errBox = $('passErr');
+  errBox.hidden = true;
+  const current = $('passCurrent')?.value ?? '';
+  const next = $('passNext')?.value?.trim() ?? '';
+  try {
+    const res = await api('/api/config/passcode', { method: 'POST', body: { current, next } });
+    toast(res.notice || '口令已更新', 'ok');
+    refreshData();
+    renderSettings();
+  } catch (err) {
+    errBox.textContent = errorText(err);
+    errBox.hidden = false;
+  }
+}
+
+async function clearPasscodeUi() {
+  const errBox = $('passErr');
+  errBox.hidden = true;
+  const current = $('passCurrent')?.value ?? '';
+  try {
+    const res = await api('/api/config/passcode', { method: 'POST', body: { current, next: '' } });
+    toast(res.notice || '口令已清除', 'ok');
+    refreshData();
+    renderSettings();
+  } catch (err) {
+    errBox.textContent = errorText(err);
+    errBox.hidden = false;
+  }
+}
+
 async function startBankPractice(bankId, count, shuffle) {
   try {
     const res = await api('/api/practice/start', {
@@ -1964,6 +2197,26 @@ function enterExam(res) {
   setScreen('exam');
   paintExam();
   startTimer();
+  saveProgress();
+  history.pushState({ exam: true }, '', location.href);
+  window.scrollTo(0, 0);
+}
+
+/** 从暂存恢复：题目、已答内容、用时都还在 */
+function resumeExam(saved) {
+  S.practice = {
+    sessionId: saved.sessionId,
+    title: saved.title,
+    source: saved.source || 'bank',
+    notice: saved.notice || '',
+    questions: saved.questions,
+    meta: saved.meta || {},
+    answers: saved.answers || {},
+  };
+  S.result = null;
+  setScreen('exam');
+  paintExam();
+  startTimer(saved.elapsed || 0);
   history.pushState({ exam: true }, '', location.href);
   window.scrollTo(0, 0);
 }
@@ -2068,6 +2321,7 @@ function updateProgress() {
   if ($('ansCount')) $('ansCount').textContent = String(done);
   if ($('mobileAnswered')) $('mobileAnswered').textContent = String(done);
   if ($('progressBar')) $('progressBar').style.width = `${pct}%`;
+  saveProgress();
 
   p.questions.forEach((q, i) => {
     const ok = isAnswered(q);
@@ -2086,10 +2340,10 @@ function updateProgress() {
   });
 }
 
-function startTimer() {
+function startTimer(fromSeconds = 0) {
   stopTimer();
-  S.elapsed = 0;
-  const base = Date.now();
+  S.elapsed = fromSeconds;
+  const base = Date.now() - fromSeconds * 1000;
   const t = $('timer');
   if (t) t.textContent = '00:00';
   S.timerId = setInterval(() => {
@@ -2134,6 +2388,7 @@ async function submitExam() {
           })
         : await hostedGrade(p.sessionId, p.answers, S.elapsed);
     S.result = res;
+    clearProgress();
     setScreen('result');
     paintResult();
     window.scrollTo(0, 0);
@@ -2593,6 +2848,44 @@ async function onAppClick(e) {
       if (!S.bank) return;
       startBankPractice(S.bank.id, Math.min(S.list.total || 1, S.data.config.defaultCount || 8), true);
       break;
+
+    case 'start-wrong': {
+      e.preventDefault();
+      startWrongPractice(Number($('wrongCount')?.value) || 10);
+      break;
+    }
+
+    case 'resume-progress': {
+      e.preventDefault();
+      const saved = loadProgress();
+      if (!saved) {
+        toast('没有可恢复的练习了', 'info');
+        renderPractice();
+        break;
+      }
+      resumeExam(saved);
+      break;
+    }
+
+    case 'discard-progress': {
+      e.preventDefault();
+      clearProgress();
+      renderPractice();
+      toast('已放弃暂存的练习', 'info');
+      break;
+    }
+
+    case 'save-passcode': {
+      e.preventDefault();
+      savePasscode();
+      break;
+    }
+
+    case 'clear-passcode': {
+      e.preventDefault();
+      clearPasscodeUi();
+      break;
+    }
 
     case 'start-bank': {
       e.preventDefault();

@@ -1,6 +1,6 @@
 {
   "name": "quizstack",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "题栈：题库管理与 AI 出题应用。题目增删改查、题库分类、导入导出、练习与自动批改，支持云端 API 与本地 Ollama；移动端优先，可安装为 PWA",
   "type": "module",

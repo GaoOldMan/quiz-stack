@@ -10,12 +10,24 @@ import { DIFFICULTY_META, TYPE_KEYS, TYPE_META } from './lib/prompts.js';
 import { publicQuestion } from './lib/schema.js';
 import { generateQuiz } from './lib/generate.js';
 import { gradeQuiz, parseGradingVerdicts, pendingSubjectiveItems } from './lib/grade.js';
-import { initDb, flushDb, dbMeta, DATA_DIR } from './lib/db.js';
+import { initDb, flushDb, dbMeta, startBackups, DATA_DIR } from './lib/db.js';
 import { acceptModelText, createGradingJob, createJob, preparePayload, takeGradingJob } from './lib/hosted.js';
 import { parseImportPayload, parseTextBlocks, toCsv, toJson } from './lib/importers.js';
 import { extractTextFromFile, extOf, MAX_FILE_BYTES } from './lib/docx.js';
-import { createSession, getSession, markSubmitted } from './lib/sessions.js';
+import { createSession, getSession, markSubmitted, flushSessions } from './lib/sessions.js';
+import {
+  accessRequired,
+  clearCookieHeader,
+  clearPasscode,
+  cookieHeader,
+  expectedToken,
+  isLoopback,
+  readToken,
+  setPasscode,
+  verifyPasscode,
+} from './lib/access.js';
 import * as repo from './lib/repo.js';
+
 import {
   createRouter,
   readBody,
@@ -28,6 +40,7 @@ import {
 loadEnv();
 initDb();
 repo.seedProviderFromEnv();
+startBackups();
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, 'public');
@@ -47,6 +60,10 @@ route('GET', '/api/bootstrap', async (req, res) => {
     banks: repo.listBanks(),
     providers: repo.listProviders(),
     attempts: repo.listAttempts(6),
+    wrongbook: (() => {
+      const wb = repo.listWrongBook();
+      return { total: wb.total, byKnowledge: wb.byKnowledge };
+    })(),
     config: repo.getConfig(),
     presets: PROVIDERS,
     types: TYPE_KEYS.map((k) => ({ key: k, ...TYPE_META[k] })),
@@ -412,7 +429,33 @@ route('POST', '/api/providers/:id/test', async (req, res, params) => {
 
 route('POST', '/api/practice/start', async (req, res) => {
   const body = await readBody(req);
-  const mode = body.mode === 'ai' ? 'ai' : 'bank';
+  const mode = body.mode === 'ai' ? 'ai' : body.mode === 'wrongbook' ? 'wrongbook' : 'bank';
+
+  if (mode === 'wrongbook') {
+    const count = Math.min(50, Math.max(1, Number(body.count) || 10));
+    const questions = repo.pickWrongQuestions(count);
+    const session = createSession({
+      bankId: null,
+      title: `错题重练 · ${questions.length} 题`,
+      questions,
+      source: 'wrongbook',
+      meta: {
+        requested: count,
+        actual: questions.length,
+        difficultyLabel: '混合',
+        typeLabels: [...new Set(questions.map((q) => TYPE_META[q.type].label))],
+      },
+    });
+    sendJson(res, 200, {
+      sessionId: session.id,
+      title: session.title,
+      source: 'wrongbook',
+      notice: '',
+      questions: questions.map(publicQuestion),
+      meta: session.meta,
+    });
+    return;
+  }
 
   if (mode === 'bank') {
     const bank = repo.getBank(body.bankId);
@@ -473,6 +516,7 @@ function persistSubmission(session, body, result) {
   };
 
   markSubmitted(session.id, payload);
+  repo.recordGradedOutcomes(result.graded);
   repo.recordAttempt({
     bankId: session.bankId,
     title: session.title,
@@ -499,6 +543,70 @@ route('POST', '/api/practice/:id/submit', async (req, res, params) => {
   const conn = repo.activeProviderConfig({ required: false });
   const result = await gradeQuiz({ questions: session.questions }, body.answers, conn);
   sendJson(res, 200, persistSubmission(session, body, result));
+});
+
+/* ------------------------------ 错题本 ------------------------------ */
+
+route('GET', '/api/wrongbook', async (req, res) => {
+  sendJson(res, 200, repo.listWrongBook());
+});
+
+/* ---------------------------- 访问口令 ----------------------------- */
+
+route('GET', '/api/auth/status', async (req, res) => {
+  const required = accessRequired();
+  sendJson(res, 200, { required, ok: !required || readToken(req) === expectedToken() });
+});
+
+route('POST', '/api/auth/login', async (req, res) => {
+  const body = await readBody(req);
+  if (!accessRequired()) {
+    sendJson(res, 200, { ok: true, required: false });
+    return;
+  }
+  if (!verifyPasscode(body.passcode)) {
+    throw new AppError('BAD_PASSCODE', '口令不对。', 401);
+  }
+  res.setHeader('Set-Cookie', cookieHeader(expectedToken()));
+  sendJson(res, 200, { ok: true, required: true });
+});
+
+route('POST', '/api/auth/logout', async (req, res) => {
+  res.setHeader('Set-Cookie', clearCookieHeader());
+  sendJson(res, 200, { ok: true });
+});
+
+/** 设置 / 修改 / 清除口令。已设口令时验证当前口令；首次设置只允许本机。 */
+route('POST', '/api/config/passcode', async (req, res) => {
+  const body = await readBody(req);
+  const next = typeof body.next === 'string' ? body.next.trim() : '';
+
+  if (accessRequired()) {
+    if (!verifyPasscode(body.current)) {
+      throw new AppError('BAD_PASSCODE', '当前口令不对，改不了。', 401);
+    }
+  } else if (!isLoopback(req)) {
+    throw new AppError(
+      'FORBIDDEN_SETUP',
+      '首次设置口令请在本机版（localhost）里操作，防止陌生人把你的网页版锁在外面。',
+      403,
+    );
+  }
+
+  if (!next) {
+    clearPasscode();
+    sendJson(res, 200, { required: false, notice: '口令已清除，任何人都可以访问。' });
+    return;
+  }
+  if (next.length < 4) {
+    throw new AppError('VALIDATION_ERROR', '口令至少 4 个字符。', 400, {
+      fields: { next: '至少 4 个字符' },
+    });
+  }
+  setPasscode(next);
+  // 让当前浏览器立刻拿到新凭证，避免改完口令自己被挡在外面
+  res.setHeader('Set-Cookie', cookieHeader(expectedToken()));
+  sendJson(res, 200, { required: true, notice: '口令已生效。' });
 });
 
 /**
@@ -614,6 +722,16 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (pathname.startsWith('/api/')) {
+      // 访问口令：除 status / login 外全部要凭证。静态资源不拦（里面没有答案）。
+      const openPath =
+        pathname === '/api/auth/status' ||
+        pathname === '/api/auth/login';
+      if (!openPath && accessRequired() && readToken(req) !== expectedToken()) {
+        sendJson(res, 401, {
+          error: { code: 'AUTH_REQUIRED', message: '需要访问口令。' },
+        });
+        return;
+      }
       const hit = router.match(req.method, pathname);
       if (!hit) {
         sendJson(res, 404, { error: { code: 'NOT_FOUND', message: `接口不存在：${req.method} ${pathname}` } });
@@ -672,6 +790,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
     try {
       flushDb();
+      flushSessions();
     } catch {
       /* ignore */
     }
