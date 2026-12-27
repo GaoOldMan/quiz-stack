@@ -6,6 +6,30 @@
 
 ---
 
+## 三步上手（下载 → 启动 → 打开网页）
+
+**第 1 步 · 下载**
+
+- 点本页右上角绿色 **Code → Download ZIP** 下载解压，或者执行 `git clone https://github.com/GaoOldMan/quiz-stack.git`
+- 只需要装好 [Node.js 18+](https://nodejs.org/)（不需要 `npm install`，项目没有第三方依赖）
+
+**第 2 步 · 启动**（在解压出来的项目目录里打开终端）
+
+```bash
+node scripts/restore-icons.mjs   # 首次运行：还原 PWA 图标（等同 npm run icons）
+node server.js                   # 启动服务，默认端口 4173
+```
+
+**第 3 步 · 使用**
+
+浏览器打开 <http://localhost:4173> 即可。首次启动会自动生成 3 个示例题库、21 道示例题，**不需要任何 API Key 就能直接练习**。
+AI 出题 / 批改需要在「设置」里接入一个模型（可接有免费额度的云端 API，也可接本机 Ollama，见下文「模型接入配置」）。
+手机和电脑连同一个 Wi-Fi 时，用电脑的局域网 IP 访问（应用里「设置 → 手机访问」有二维码）。
+
+> 想要「双击就能用、不用装 Node」的 Windows 单文件程序？看下一节「桌面版」。
+
+---
+
 ## 两种交付形态
 
 | 形态 | 适合 | 怎么得到 |
@@ -37,27 +61,12 @@ npm run build:exe    # → dist/题栈.exe
 
 ---
 
-## 快速开始
+## 启动细节
 
-从仓库克隆后只需要两步（图标是 base64 存的，先还原）：
-
-```bash
-npm run icons     # 还原 public/icon-192.png、icon-512.png
-node server.js
-```
-
-直接拿到的项目目录里图标已经存在，可以跳过 `npm run icons`。
-
-```bash
-cd 项目目录
-node server.js
-# 桌面浏览器打开 http://localhost:4173
-# 手机与电脑同一局域网时，用电脑的局域网 IP 访问，例如 http://192.168.1.10:4173
-```
-
-首次启动会用 `data/seed.json` 生成 `data/db.json`，自带 3 个题库、21 道示例题目，可以直接开始练习 —— **不需要任何 API Key**。
-
-手机访问不了 `localhost`：打开应用「设置 → 手机访问」，那里有二维码和当前可用的局域网地址，扫码即可。
+- 首次运行请先 `node scripts/restore-icons.mjs`（或 `npm run icons`）还原 `public/icon-192.png`、`icon-512.png` 两个 PWA 图标；如果你本地 `public/` 下已经有这两个 png，可以跳过。
+- 启动：`node server.js`，桌面浏览器打开 <http://localhost:4173>；手机与电脑同一局域网时，用电脑的局域网 IP 访问，例如 `http://192.168.1.10:4173`（应用「设置 → 手机访问」里有二维码，扫码即可）。
+- 首次启动会用 `data/seed.json` 生成 `data/db.json`，自带 3 个题库、21 道示例题目 —— **不需要任何 API Key**。
+- 想重置数据：`npm run reset`（删除 `data/db.json`，下次启动重新按 seed 生成）。
 
 ---
 
@@ -275,9 +284,10 @@ node server.js
 
 ## 模型接入配置
 
-### 托管模型（免 Key，默认可用）
+### （可选）WorkBuddy 托管模型 —— 只在 WorkBuddy 云托管里生效
 
-发布上线后自动生效，**不需要任何 API Key**：出题和主观题批改都走 WorkBuddy 托管模型，直接消耗账号积分。
+如果把这个项目部署到 WorkBuddy 云托管，并提供了 `data/cloud.json`，出题和主观题批改可以走平台的托管模型，**不需要任何 API Key**，直接消耗账号积分。
+自己本地运行或部署到别处时没有这个模型，按下文「本地部署」或「云端 API」配自己的模型即可。
 
 它的限制来自平台本身：托管模型的凭证只认**已发布域名的来源**，所以
 
