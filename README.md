@@ -53,12 +53,14 @@ AI 出题 / 批改需要在「设置」里接入一个模型（可接有免费�
 
 | 形态 | 适合 | 怎么得到 |
 |---|---|---|
-| **Windows 单文件程序** | 双击就能用，不装 Node | 直接下载 [Releases 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest)（`题栈.exe` + `使用说明.txt`）；或本地 `npm run build:exe` 生成 `dist/题栈.exe` |
+| **Windows 单文件程序** | 双击就能用，不装 Node | 从 [Releases 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest) 下载 `QuizStack-v2.4.0-win-x64.zip`，解压即得 `题栈.exe` + `使用说明.txt`；或本地 `npm run build:exe` 生成 `dist/题栈.exe` |
 | **源码运行 / 网页** | 部署到服务器、二次开发 | `node server.js` → http://localhost:4173 |
 
 ### 桌面版
 
-**直接下载**：打开 [Releases · 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest)，下载 `题栈.exe`（Windows 10/11 x64，约 84 MB，当前 v2.4.0）和 `使用说明.txt`，双击即用，不用装 Node。
+**直接下载**：打开 [Releases · 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest)，下载 `QuizStack-v2.4.0-win-x64.zip`（约 32 MB，Windows 10/11 x64，当前 v2.4.0），解压得到 `题栈.exe`（约 84 MB）和 `使用说明.txt`，双击 `题栈.exe` 即用，不用装 Node。
+
+> GitHub 附件名不支持中文（中文名会被改成 `default`），所以外面套了一层 zip，解压出来的文件名仍是中文的 `题栈.exe`。
 
 ```
 题栈.exe              单文件程序，双击运行（约 84 MB）
