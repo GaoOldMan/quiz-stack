@@ -6,6 +6,24 @@
 
 ---
 
+## 界面预览
+
+| 练习主页 | 答题页 |
+| --- | --- |
+| ![练习主页](docs/screenshots/practice.png) | ![答题页](docs/screenshots/quiz.png) |
+
+| 题库列表 | 题库详情（管理题目 / 导入导出） |
+| --- | --- |
+| ![题库列表](docs/screenshots/banks.png) | ![题库详情](docs/screenshots/bank-detail.png) |
+
+| 手机端 · 练习 | 手机端 · 答题 |
+| --- | --- |
+| <img src="docs/screenshots/mobile-practice.png" width="280" alt="手机端练习"> | <img src="docs/screenshots/mobile-quiz.png" width="280" alt="手机端答题"> |
+
+> 截图取自桌面端 1440×1000 与手机端 390×844（2×），示例数据为首次启动自带的 3 个题库 / 21 道题。
+
+---
+
 ## 三步上手（下载 → 启动 → 打开网页）
 
 **第 1 步 · 下载**
@@ -35,20 +53,22 @@ AI 出题 / 批改需要在「设置」里接入一个模型（可接有免费�
 
 | 形态 | 适合 | 怎么得到 |
 |---|---|---|
-| **Windows 单文件程序** | 双击就能用，不装 Node | `npm run build:exe`，产物在 `dist/题栈.exe` |
+| **Windows 单文件程序** | 双击就能用，不装 Node | 直接下载 [Releases 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest)（`题栈.exe` + `使用说明.txt`）；或本地 `npm run build:exe` 生成 `dist/题栈.exe` |
 | **源码运行 / 网页** | 部署到服务器、二次开发 | `node server.js` → http://localhost:4173 |
 
 ### 桌面版
 
+**直接下载**：打开 [Releases · 最新版](https://github.com/GaoOldMan/quiz-stack/releases/latest)，下载 `题栈.exe`（Windows 10/11 x64，约 84 MB，当前 v2.4.0）和 `使用说明.txt`，双击即用，不用装 Node。
+
 ```
-dist/题栈.exe        单文件程序，双击运行（约 84 MB，已由 npm run build:exe 构建）
-dist/使用说明.txt     随 exe 一起分发
+题栈.exe              单文件程序，双击运行（约 84 MB）
+使用说明.txt           运行、数据位置、换端口、手机访问等说明（仓库根目录也有一份）
 ```
 
-`dist/` 是构建产物，不在仓库里；克隆后跑一次 `npm run build:exe` 即可得到。
+`dist/` 是构建产物，不在仓库里；克隆后跑一次 `npm run build:exe` 即可得到 `dist/题栈.exe`。
 
 双击后：弹出一个小窗口显示服务状态，浏览器自动打开 `http://localhost:4173`；**关闭那个窗口即退出**。
-数据存在 `%LOCALAPPDATA%\QuizStack\app\data\db.json`，换新版本 exe 不会覆盖。
+数据存在 `%LOCALAPPDATA%\QuizStack\app\data\db.json`，换新版本 exe 不会覆盖；首次运行若被 SmartScreen 拦下，点「更多信息 → 仍要运行」。
 
 自己重新构建：
 
@@ -412,6 +432,8 @@ public/index.html         应用外壳：顶栏、页面容器、底部导航、
 public/styles.css         设计系统与响应式样式
 public/app.js             哈希路由 + 视图渲染 + 事件委托
 public/manifest.webmanifest / sw.js / icon-*.png    PWA
+docs/screenshots/*.png    README 的界面预览截图（桌面端 + 手机端）
+使用说明.txt              桌面版使用说明（随 Release 分发）
 ```
 
 ---
