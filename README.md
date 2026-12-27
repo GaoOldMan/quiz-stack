@@ -16,9 +16,10 @@
 **第 2 步 · 启动**（在解压出来的项目目录里打开终端）
 
 ```bash
-node scripts/restore-icons.mjs   # 首次运行：还原 PWA 图标（等同 npm run icons）
 node server.js                   # 启动服务，默认端口 4173
 ```
+
+> PWA 图标（`public/icon-192.png`、`icon-512.png`）不入库，**首次启动会自动从 `assets/*.b64` 还原**，无需手动处理。
 
 **第 3 步 · 使用**
 
@@ -63,7 +64,7 @@ npm run build:exe    # → dist/题栈.exe
 
 ## 启动细节
 
-- 首次运行请先 `node scripts/restore-icons.mjs`（或 `npm run icons`）还原 `public/icon-192.png`、`icon-512.png` 两个 PWA 图标；如果你本地 `public/` 下已经有这两个 png，可以跳过。
+- PWA 图标（`public/icon-192.png`、`icon-512.png`）不入库：server 启动时若发现缺失，会自动从 `assets/*.b64` 还原（日志会提示「已从 assets/ 自动还原 PWA 图标」）；想手动重置图标可执行 `npm run icons`。
 - 启动：`node server.js`，桌面浏览器打开 <http://localhost:4173>；手机与电脑同一局域网时，用电脑的局域网 IP 访问，例如 `http://192.168.1.10:4173`（应用「设置 → 手机访问」里有二维码，扫码即可）。
 - 首次启动会用 `data/seed.json` 生成 `data/db.json`，自带 3 个题库、21 道示例题目 —— **不需要任何 API Key**。
 - 想重置数据：`npm run reset`（删除 `data/db.json`，下次启动重新按 seed 生成）。

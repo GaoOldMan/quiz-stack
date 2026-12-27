@@ -1,35 +1,29 @@
 /**
- * 把 assets/ 下的 base64 图标还原成真实图片文件。
+ * 把 assets/ 下的 base64 图标还原成真实图片文件（`npm run icons`）。
  *
- * 为什么这么做：图标是二进制，直接以文本方式提交到仓库会损坏。
- * 这里保存成 base64 文本，克隆后跑一次 `npm run icons` 就能还原。
+ * 注意：server.js 启动时已经会自动做同样的事（缺哪个补哪个），新克隆后直接 `node server.js` 即可，
+ * 不再要求先手动跑这一步。这个脚本保留给「手动重置图标 / 顺便还原 dist/app.ico」的场景，默认强制覆盖重写。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensurePwaIcons } from '../lib/icons.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ASSETS = path.join(root, 'assets');
 
-const targets = [
-  { b64: 'icon-192.png.b64', out: 'public/icon-192.png' },
-  { b64: 'icon-512.png.b64', out: 'public/icon-512.png' },
-  { b64: 'app.ico.b64', out: 'dist/app.ico', optional: true },
-];
+let done = ensurePwaIcons(root, { force: true }).length;
 
-let done = 0;
-for (const item of targets) {
-  const from = path.join(ASSETS, item.b64);
-  if (!fs.existsSync(from)) {
-    if (!item.optional) console.warn(`跳过（缺少 ${item.b64}）`);
-    continue;
+// dist/app.ico（可选，存在 assets/app.ico.b64 才还原）
+const icoB64 = path.join(root, 'assets', 'app.ico.b64');
+if (fs.existsSync(icoB64)) {
+  const data = Buffer.from(fs.readFileSync(icoB64, 'utf8').replace(/\s+/g, ''), 'base64');
+  if (data.length) {
+    const out = path.join(root, 'dist', 'app.ico');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, data);
+    console.log(`还原 dist/app.ico（${data.length} 字节）`);
+    done += 1;
   }
-  const out = path.join(root, item.out);
-  const data = Buffer.from(fs.readFileSync(from, 'utf8').replace(/\s+/g, ''), 'base64');
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, data);
-  console.log(`还原 ${item.out}（${data.length} 字节）`);
-  done += 1;
 }
 
 if (!done) {

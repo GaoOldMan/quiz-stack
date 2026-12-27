@@ -37,6 +37,11 @@ function collectFiles() {
   push('server.js');
   for (const rel of walk(path.join(root, 'lib'))) push(`lib/${rel}`);
   for (const rel of walk(path.join(root, 'public'))) push(`public/${rel}`);
+  // 带上 base64 图标源：万一构建时 public/ 里还没还原图标，exe 启动时 server 也能自愈
+  const assetsDir = path.join(root, 'assets');
+  if (fs.existsSync(assetsDir)) {
+    for (const rel of walk(assetsDir)) push(`assets/${rel}`);
+  }
   push('data/seed.json');
 
   return files.filter((rel) => fs.existsSync(path.join(root, rel)));

@@ -242,6 +242,21 @@ D. FIN
   const stEnd = await req('GET', '/api/auth/status');
   ok('清除后回到开放状态', stEnd.data.required === false && stEnd.data.ok === true);
 
+  console.log('\n[9] PWA 图标自愈');
+  // public/icon-*.png 不入库：server 启动时应已自动从 assets/*.b64 还原（否则 sw.js 的 cache.addAll 会整体失败）
+  const icon192 = await fetch(`${BASE}/icon-192.png`);
+  ok(
+    'icon-192.png 可访问（启动自动还原）',
+    icon192.status === 200 && (icon192.headers.get('content-type') || '').includes('image/png'),
+    `status=${icon192.status} type=${icon192.headers.get('content-type')}`,
+  );
+  const icon512 = await fetch(`${BASE}/icon-512.png`);
+  ok(
+    'icon-512.png 可访问（启动自动还原）',
+    icon512.status === 200 && (icon512.headers.get('content-type') || '').includes('image/png'),
+    `status=${icon512.status} type=${icon512.headers.get('content-type')}`,
+  );
+
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);
   process.exit(fail ? 1 : 0);
 };

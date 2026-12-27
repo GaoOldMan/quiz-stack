@@ -27,6 +27,7 @@ import {
   verifyPasscode,
 } from './lib/access.js';
 import * as repo from './lib/repo.js';
+import { ensurePwaIcons } from './lib/icons.js';
 
 import {
   createRouter,
@@ -45,6 +46,10 @@ startBackups();
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(root, 'public');
 const PORT = Number(process.env.PORT || 4173);
+
+// public/icon-*.png 不入库：启动时若缺失，自动从 assets/*.b64 还原。
+// 否则忘了跑 `npm run icons` 时 manifest 图标 404 → sw.js 的 cache.addAll 整体失败 → 离线缓存失效。
+ensurePwaIcons(root);
 
 
 /* -------------------------------- 路由表 -------------------------------- */
